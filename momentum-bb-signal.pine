@@ -1,0 +1,68 @@
+//@version=5
+indicator("Momentum + Bollinger Band Signal", overlay=true)
+
+// --- Inputs ---
+momentumLookback  = input.int(5,    "Momentum Lookback (bars)",      minval=1)
+momentumThreshold = input.float(10, "Momentum Threshold (%)",        minval=0.1, step=0.5)
+bbLength          = input.int(20,   "Bollinger Band Length",         minval=2)
+bbMult            = input.float(2.0,"Bollinger Band StdDev",         minval=0.1, step=0.1)
+bbLookback        = input.int(2,    "BB Touch Lookback (bars)",      minval=1)
+
+// --- Bollinger Bands ---
+bbBasis = ta.sma(close, bbLength)
+bbDev   = bbMult * ta.stdev(close, bbLength)
+bbUpper = bbBasis + bbDev
+bbLower = bbBasis - bbDev
+
+// --- Momentum Condition ---
+// Price is up more than `momentumThreshold`% compared to `momentumLookback` bars ago
+priceN         = close[momentumLookback]
+momentumPct    = (close - priceN) / priceN * 100
+strongMomentum = momentumPct >= momentumThreshold
+
+// --- Upper BB Touch Condition ---
+// High has reached or exceeded the upper band within the past `bbLookback` bars
+bbTouched = false
+for i = 0 to bbLookback - 1
+    if high[i] >= bbUpper[i]
+        bbTouched := true
+
+// --- Buy Signal ---
+buySignal = strongMomentum and bbTouched
+
+// --- Plots ---
+plot(bbUpper, "BB Upper", color=color.new(color.blue,  40), linewidth=1)
+plot(bbBasis, "BB Basis", color=color.new(color.gray,  50), linewidth=1)
+plot(bbLower, "BB Lower", color=color.new(color.blue,  40), linewidth=1)
+
+// Highlight bars where momentum threshold is met (regardless of BB)
+bgcolor(strongMomentum ? color.new(color.green, 88) : na, title="Strong Momentum")
+
+// Buy signal arrow
+plotshape(buySignal, title="Buy Signal", style=shape.triangleup,
+          location=location.belowbar, color=color.new(color.lime, 0),
+          size=size.normal, text="BUY")
+
+// --- Info Table ---
+var table infoTable = table.new(position.top_right, 2, 3,
+     border_width=1, border_color=color.gray,
+     bgcolor=color.new(color.black, 80))
+
+if barstate.islast
+    table.cell(infoTable, 0, 0, "Momentum (" + str.tostring(momentumLookback) + "b)",
+               text_color=color.white, text_size=size.small)
+    table.cell(infoTable, 1, 0, str.tostring(momentumPct, "#.##") + "%",
+               text_color=momentumPct >= momentumThreshold ? color.lime : color.red,
+               text_size=size.small)
+    table.cell(infoTable, 0, 1, "BB Upper",
+               text_color=color.white, text_size=size.small)
+    table.cell(infoTable, 1, 1, str.tostring(bbUpper, "#.##"),
+               text_color=color.white, text_size=size.small)
+    table.cell(infoTable, 0, 2, "Signal",
+               text_color=color.white, text_size=size.small)
+    table.cell(infoTable, 1, 2, buySignal ? "BUY" : "—",
+               text_color=buySignal ? color.lime : color.gray, text_size=size.small)
+
+// --- Alerts ---
+alertcondition(buySignal, "Momentum + BB Buy Signal",
+     "Momentum ≥ {{plot_0}}% over 5 bars and upper BB touched within 2 bars.")
